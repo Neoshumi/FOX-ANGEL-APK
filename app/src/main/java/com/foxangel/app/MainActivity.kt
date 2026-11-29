@@ -58,6 +58,8 @@ fun FoxAngelScreen() {
     var message by remember { mutableStateOf("Entrez l’IP et la clé API FOX") }
     var listening by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    // Langue choisie pour le moteur de reconnaissance vocale
+    var speechLanguage by remember { mutableStateOf("fr-FR") }
 
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
     val scope = rememberCoroutineScope()
@@ -140,34 +142,60 @@ fun FoxAngelScreen() {
     }
 
     fun handleVoice(recognizedText: String) {
-        // إزالة اللكنات الفرنسية وعلامات الترقيم لتسهيل مقارنة الكلمات
+        // Normalisation française sans supprimer les lettres arabes.
         val normalized = Normalizer.normalize(
-            recognizedText.lowercase(Locale.FRENCH),
+            recognizedText.lowercase(Locale.ROOT),
             Normalizer.Form.NFD
-        ).replace("\\p{Mn}+".toRegex(), "")
-
-        val words = normalized
+        )
+            .replace("\\p{Mn}+".toRegex(), "")
             .replace("’", " ")
-            .split(Regex("[^a-z0-9]+"))
+            .replace("'", " ")
+            .trim()
+
+        // Garder les lettres Unicode : l'ancienne expression supprimait l'arabe.
+        val words = normalized
+            .split(Regex("[^\\p{L}\\p{N}]+"))
             .filter { it.isNotBlank() }
 
-        val hasAngel = words.any { it == "angel" || it == "angeul" }
+        // Le mot de réveil ANGEL est obligatoire, en français/anglais ou en arabe.
+        val hasAngel = words.any {
+            it in setOf("angel", "angeul", "أنجل", "انجل", "انجيل")
+        }
 
         if (!hasAngel) {
-            message = "Entendu: $recognizedText — mot ANGEL non détecté"
+            message = "Entendu: $recognizedText — dites ANGEL avant la commande"
             return
         }
 
+        val offWords = setOf(
+            "off", "eteins", "eteint", "eteindre", "eteind", "etendre",
+            "coupe", "couper", "arrete", "arret", "eteignez",
+            "طفي", "اطفي", "اطفئ", "اطفى", "سكر", "سكّر", "طفيلي"
+        )
+        val onWords = setOf(
+            "on", "allume", "allumer", "allumez", "active", "activer",
+            "demarre", "demarrer",
+            "شعل", "اشعل", "شغل", "شغّل", "ولع", "ولّع"
+        )
+        val stateWords = setOf(
+            "state", "status", "statut", "etat",
+            "حالة", "الحالة", "شنية", "شنو"
+        )
+
         when {
-            words.any { it in setOf("off", "eteins", "eteindre", "coupe", "arrete") } -> {
+            words.any { it in offWords } -> {
                 runFox("set_state/?state=off", "OFF")
             }
 
-            words.any { it in setOf("on", "allume", "allumer", "active", "demarre") } -> {
+            words.any { it in onWords } -> {
                 runFox("set_state/?state=on", "ON")
             }
 
-            words.any { it in setOf("status", "statut", "etat") } -> {
+            words.any { it in stateWords } ||
+                normalized.contains("اعطيني الحالة") ||
+                normalized.contains("اعطيني حاله") ||
+                normalized.contains("شنية حالة") ||
+                normalized.contains("شنو الحالة") -> {
                 runFox("get_state/", "STATE")
             }
 
@@ -200,9 +228,9 @@ fun FoxAngelScreen() {
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-                // الأوامر المطلوبة بالفرنسية
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fr-FR")
+                // اللغة المختارة: الفرنسية أو العربية التونسية
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLanguage)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, speechLanguage)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             }
@@ -246,7 +274,7 @@ fun FoxAngelScreen() {
                             SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
                                 "Délai réseau dépassé (1)"
                             SpeechRecognizer.ERROR_NO_MATCH ->
-                                "Aucune parole reconnue (7) — réessayez en français"
+                                "Aucune parole reconnue (7) — vérifiez la langue choisie"
                             SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
                                 "Service vocal occupé (8)"
                             SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
@@ -256,9 +284,9 @@ fun FoxAngelScreen() {
                             SpeechRecognizer.ERROR_SERVER_DISCONNECTED ->
                                 "Service de reconnaissance déconnecté (11)"
                             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ->
-                                "La reconnaissance en français n’est pas prise en charge (12)"
+                                "Cette langue n’est pas prise en charge par le service vocal (12)"
                             SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
-                                "La langue française n’est pas disponible (13)"
+                                "Téléchargez/activez cette langue dans le service vocal du téléphone (13)"
                             else ->
                                 "Erreur de reconnaissance vocale : code $error"
                         }
@@ -425,6 +453,39 @@ fun FoxAngelScreen() {
                 ) {
                     runFox("set_state/?state=off", "OFF")
                 }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Spacer(Modifier.height(12.dp))
+            Text("LANGUE VOCALE / لغة الصوت", color = Color(0xFFB6C5D9))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Button(
+                    onClick = {
+                        speechLanguage = "fr-FR"
+                        message = "Langue vocale : Français"
+                    },
+                    enabled = !listening && !busy,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (speechLanguage == "fr-FR") Blue else Panel
+                    )
+                ) { Text("FRANÇAIS") }
+
+                Button(
+                    onClick = {
+                        speechLanguage = "ar-TN"
+                        message = "لغة الصوت: العربية التونسية"
+                    },
+                    enabled = !listening && !busy,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (speechLanguage == "ar-TN") Blue else Panel
+                    )
+                ) { Text("عربي") }
             }
 
             Spacer(Modifier.height(12.dp))
