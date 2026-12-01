@@ -168,8 +168,8 @@ fun FoxAngelScreen() {
         }
 
         val offWords = setOf(
-            "off", "eteins", "eteint", "eteindre", "eteind", "etendre",
-            "coupe", "couper", "arrete", "arret", "eteignez",
+            "off", "eteins", "eteint", "eteindre", "eteind", "eteignez",
+            "coupe", "couper", "arrete", "arret",
             "طفي", "اطفي", "اطفئ", "اطفى", "سكر", "سكّر", "طفيلي"
         )
         val onWords = setOf(
@@ -428,7 +428,13 @@ fun FoxAngelScreen() {
                 if (connected) "CONNECTED" else "DISCONNECTED",
                 color = if (connected) Color(0xFF4ADE80) else Color(0xFFF87171)
             )
-            Text("FOX STATE: $status", color = Color(0xFFB6C5D9))
+            Text(
+                text = "FOX STATE: $status",
+                color = Color(0xFFB6C5D9),
+                maxLines = 1,
+                softWrap = false,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
 
             Spacer(Modifier.height(18.dp))
 
@@ -552,12 +558,12 @@ private fun RowScope.ControlButton(
         enabled = enabled,
         modifier = Modifier
             .weight(1f)
-            .height(104.dp),
+            .height(72.dp),
         shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(containerColor = color)
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, style = MaterialTheme.typography.headlineMedium)
+            Text(title, style = MaterialTheme.typography.titleMedium)
             Text(subtitle, style = MaterialTheme.typography.labelSmall)
         }
     }
