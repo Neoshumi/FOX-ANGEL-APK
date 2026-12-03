@@ -2,6 +2,10 @@ package com.foxangel.app
 
 import android.Manifest
 import android.content.Intent
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Build
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -11,28 +15,38 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -45,8 +59,8 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val Bg = Color(0xFF080B12)
-private val Panel = Color(0xFF151C29)
+private val Bg = Color(0xFF071B38)
+private val Panel = Color.Transparent
 private val Blue = Color(0xFF38BDF8)
 
 private data class FoxDevice(
@@ -59,70 +73,50 @@ private data class FoxDevice(
     val busy: Boolean = false
 )
 
+@Composable
+private fun VoiceParticleMic(active: Boolean, level: Float) {
+    val transition = rememberInfiniteTransition(label = "voice-particles")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(animation = tween(1800, easing = LinearEasing)),
+        label = "particle-rotation"
+    )
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val centerX = size.width / 2f
+            val centerY = size.height / 2f
+            val baseRadius = size.minDimension * 0.34f
+            val strength = if (active) level.coerceIn(0f, 1f) else 0f
+            val phase = if (active) rotation else 0f
+            val count = 52
+            for (i in 0 until count) {
+                val angle = (i * 360f / count + phase) * (PI.toFloat() / 180f)
+                val wave = if (active) sin(angle * 3f + phase * 0.035f) else 0f
+                val radius = baseRadius + wave * size.minDimension * 0.075f * strength
+                val x = centerX + cos(angle) * radius
+                val y = centerY + sin(angle) * radius
+                val dotSize = if (active) 1.4f + strength * 1.8f else 1.25f
+                drawCircle(
+                    color = Color.White.copy(alpha = if (active) 0.88f else 0.42f),
+                    radius = dotSize,
+                    center = Offset(x, y)
+                )
+            }
+        }
+        Icon(
+            imageVector = Icons.Filled.Mic,
+            contentDescription = "Microphone",
+            tint = Color.White,
+            modifier = Modifier.size(34.dp)
+        )
+    }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { FoxAngelScreen() }
-    }
-}
-
-
-@Composable
-private fun VoiceDots(
-    audioLevel: Float,
-    active: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val rotation by androidx.compose.animation.core.rememberInfiniteTransition(label = "voiceRotation")
-        .animateFloat(
-            initialValue = 0f,
-            targetValue = (2f * PI).toFloat(),
-            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                animation = androidx.compose.animation.core.tween(
-                    durationMillis = 9000,
-                    easing = androidx.compose.animation.core.LinearEasing
-                )
-            ),
-            label = "rotation"
-        )
-
-    val dots = remember {
-        List(430) { index ->
-            val y = 1f - 2f * (index + 0.5f) / 430f
-            val radius = kotlin.math.sqrt(1f - y * y)
-            val angle = index * (PI * (3.0 - kotlin.math.sqrt(5.0))).toFloat()
-            Triple(radius * cos(angle), y, radius * sin(angle))
-        }
-    }
-
-    Canvas(modifier = modifier) {
-        val centerX = size.width / 2f
-        val centerY = size.height / 2f
-        val baseRadius = minOf(size.width * 0.29f, size.height * 0.43f)
-        val pulse = if (active) audioLevel.coerceIn(0f, 1f) else 0f
-        val rot = rotation
-
-        dots.forEachIndexed { index, point ->
-            val x0 = point.first
-            val y0 = point.second
-            val z0 = point.third
-            val x = x0 * cos(rot) - z0 * sin(rot)
-            val z = x0 * sin(rot) + z0 * cos(rot)
-
-            // The sphere breathes gently at rest and expands with microphone input.
-            val wave = 1f + 0.035f * sin(index * 0.17f + rot * 2f) + pulse * 0.22f
-            val perspective = 0.72f + (z + 1f) * 0.14f
-            val px = centerX + x * baseRadius * wave
-            val py = centerY + y0 * baseRadius * wave
-            val depthAlpha = (0.22f + (z + 1f) * 0.34f).coerceIn(0.12f, 0.9f)
-            val radius = (0.45f + (z + 1f) * 0.48f + pulse * 0.55f).coerceIn(0.35f, 1.65f)
-
-            drawCircle(
-                color = Color.White.copy(alpha = depthAlpha),
-                radius = radius * perspective,
-                center = Offset(px, py)
-            )
-        }
     }
 }
 
@@ -156,13 +150,15 @@ fun FoxAngelScreen() {
     }
 
     val devices = remember { mutableStateListOf<FoxDevice>().apply { addAll(loadDevices()) } }
+    var selectedDeviceId by remember { mutableStateOf(devices.firstOrNull()?.id) }
     var speechLanguage by remember { mutableStateOf("fr-FR") }
     var menuExpanded by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var editingDevice by remember { mutableStateOf<FoxDevice?>(null) }
     var listening by remember { mutableStateOf(false) }
-    var voiceEnabled by remember { mutableStateOf(false) }
-    var audioLevel by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var keepListening by remember { mutableStateOf(false) }
+    var speechActive by remember { mutableStateOf(false) }
+    var voiceLevel by remember { mutableStateOf(0f) }
     var message by remember { mutableStateOf("Ajoutez un appareil FOX puis connectez-vous") }
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
 
@@ -267,7 +263,8 @@ fun FoxAngelScreen() {
             val nameWords = normalize(d.name).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }
             nameWords.isNotEmpty() && normalized.contains(normalize(d.name))
         }
-        val target = matchedDevice ?: devices.filter { it.connected }.singleOrNull()
+        val target = matchedDevice ?: devices.firstOrNull { it.id == selectedDeviceId && it.connected }
+            ?: devices.filter { it.connected }.singleOrNull()
         if (target == null) {
             message = if (devices.count { it.connected } > 1)
                 "سمّي الجهاز في الأمر الصوتي، مثلاً: Angel شعل FOX SALON"
@@ -283,9 +280,36 @@ fun FoxAngelScreen() {
         }
     }
 
+    fun showMicNotification(open: Boolean) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val manager = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channelId = "foxangel_microphone"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                channelId, "FOX ANGEL microphone", NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                setSound(null, null)
+                enableVibration(false)
+            }
+            manager.createNotificationChannel(channel)
+        }
+        val notification = Notification.Builder(context, channelId)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("FOX ANGEL")
+            .setContentText(if (open) "الميكروفون مفتوح — ANGEL تستمع" else "الميكروفون مغلق — ANGEL توقفت")
+            .setAutoCancel(true)
+            .build()
+        manager.notify(if (open) 731 else 732, notification)
+    }
+
     fun startVoiceRecognition() {
+        // Android SpeechRecognizer has no supported API flag to disable provider-generated start/end beeps.
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            keepListening = false
             message = "Service de reconnaissance vocale indisponible"
+            showMicNotification(false)
             return
         }
         try {
@@ -304,60 +328,72 @@ fun FoxAngelScreen() {
                 override fun onReadyForSpeech(params: Bundle?) {
                     if (speechRecognizer === recognizer) {
                         listening = true
+                        showMicNotification(true)
                         message = "ANGEL écoute…"
                     }
                 }
-                override fun onBeginningOfSpeech() { message = "Voix détectée…" }
+                override fun onBeginningOfSpeech() {
+                    speechActive = true
+                    message = "Voix détectée…"
+                }
                 override fun onRmsChanged(rmsdB: Float) {
-                    if (speechRecognizer === recognizer) {
-                        audioLevel = (((rmsdB + 2f) / 14f).coerceIn(0f, 1f))
-                    }
+                    voiceLevel = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
                 }
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
-                override fun onEndOfSpeech() { message = "Analyse de la commande…" }
+                override fun onEndOfSpeech() {
+                    speechActive = false
+                    voiceLevel = 0f
+                    message = "Analyse de la commande…"
+                }
                 override fun onError(error: Int) {
-                    if (speechRecognizer === recognizer) {
+                    val isCurrent = speechRecognizer === recognizer
+                    if (isCurrent) {
                         speechRecognizer = null
                         listening = false
-                        audioLevel = 0f
+                        speechActive = false
+                        voiceLevel = 0f
                         message = when (error) {
                             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Permission microphone refusée"
-                            SpeechRecognizer.ERROR_NO_MATCH -> "Aucune parole reconnue — ANGEL continue l'écoute"
-                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Silence — ANGEL continue l'écoute"
-                            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Erreur réseau — nouvelle tentative"
+                            SpeechRecognizer.ERROR_NO_MATCH -> "ما سمعتش أمر واضح — نعاود نسمع"
+                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "نستنى في صوتك…"
+                            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Erreur réseau du service vocal"
                             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "Langue non disponible sur le téléphone"
                             else -> "Erreur de reconnaissance vocale: $error"
                         }
-                        if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ||
-                            error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
-                            error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) {
-                            voiceEnabled = false
-                        } else if (voiceEnabled) {
-                            scope.launch {
-                                delay(700)
-                                if (voiceEnabled) startVoiceRecognition()
-                            }
-                        }
                     }
                     recognizer.destroy()
+                    val retry = keepListening && error in setOf(
+                        SpeechRecognizer.ERROR_NO_MATCH,
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                    )
+                    if (retry) {
+                        scope.launch {
+                            delay(450)
+                            if (keepListening) startVoiceRecognition()
+                        }
+                    } else if (keepListening) {
+                        keepListening = false
+                        showMicNotification(false)
+                    }
                 }
                 override fun onResults(results: Bundle?) {
-                    if (speechRecognizer === recognizer) {
+                    val isCurrent = speechRecognizer === recognizer
+                    if (isCurrent) {
                         speechRecognizer = null
                         listening = false
-                        audioLevel = 0f
+                        speechActive = false
+                        voiceLevel = 0f
                         val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                             ?.firstOrNull().orEmpty()
-                        if (heard.isBlank()) message = "Aucune parole reconnue"
-                        else handleVoice(heard)
-                        if (voiceEnabled) {
-                            scope.launch {
-                                delay(450)
-                                if (voiceEnabled) startVoiceRecognition()
-                            }
-                        }
+                        if (heard.isBlank()) message = "Aucune parole reconnue" else handleVoice(heard)
                     }
                     recognizer.destroy()
+                    if (isCurrent && keepListening) {
+                        scope.launch {
+                            delay(450)
+                            if (keepListening) startVoiceRecognition()
+                        }
+                    }
                 }
                 override fun onPartialResults(partialResults: Bundle?) {
                     val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
@@ -371,20 +407,42 @@ fun FoxAngelScreen() {
             speechRecognizer?.destroy()
             speechRecognizer = null
             listening = false
+            keepListening = false
+            speechActive = false
+            voiceLevel = 0f
+            showMicNotification(false)
             message = "Impossible de démarrer la reconnaissance: ${e.message ?: "erreur"}"
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        // Speech can still start when notification permission is declined.
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            keepListening = true
+            startVoiceRecognition()
         }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) { voiceEnabled = true; startVoiceRecognition() }
-        else { voiceEnabled = false; message = "Autorisation microphone refusée" }
+        if (granted) {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else {
+                keepListening = true
+                startVoiceRecognition()
+            }
+        } else message = "Autorisation microphone refusée"
     }
 
     DisposableEffect(Unit) {
         onDispose {
-            voiceEnabled = false
+            if (keepListening) showMicNotification(false)
+            keepListening = false
             speechRecognizer?.cancel()
             speechRecognizer?.destroy()
             speechRecognizer = null
@@ -397,7 +455,7 @@ fun FoxAngelScreen() {
     )) {
         Scaffold(containerColor = Bg) { padding ->
             Column(
-                modifier = Modifier.fillMaxSize().background(Bg).padding(padding).padding(16.dp),
+                modifier = Modifier.fillMaxSize().background(Bg).padding(padding).padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -414,16 +472,23 @@ fun FoxAngelScreen() {
                                 DropdownMenuItem(text = { Text("العربية") }, onClick = {
                                     speechLanguage = "ar-TN"; menuExpanded = false; message = "لغة الصوت: العربية"
                                 }, trailingIcon = { if (speechLanguage == "ar-TN") Text("✓") })
-                                DropdownMenuItem(text = { Text("English") }, onClick = {
-                                    speechLanguage = "en-US"; menuExpanded = false; message = "Voice language: English"
-                                }, trailingIcon = { if (speechLanguage == "en-US") Text("✓") })
                                 DropdownMenuItem(text = { Text("Français") }, onClick = {
                                     speechLanguage = "fr-FR"; menuExpanded = false; message = "Langue vocale : Français"
                                 }, trailingIcon = { if (speechLanguage == "fr-FR") Text("✓") })
+                                DropdownMenuItem(text = { Text("English") }, onClick = {
+                                    speechLanguage = "en-US"; menuExpanded = false; message = "Voice language: English"
+                                }, trailingIcon = { if (speechLanguage == "en-US") Text("✓") })
                             }
                         }
-                        Text("LG", color = Blue, style = MaterialTheme.typography.labelSmall)
-                        Text("Lang", color = Color(0xFF8B9BB4), style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            when (speechLanguage) {
+                                "ar-TN" -> "ع"
+                                "en-US" -> "ENG"
+                                else -> "FR"
+                            },
+                            color = Blue,
+                            style = MaterialTheme.typography.labelSmall
+                        )
                     }
                 }
 
@@ -439,66 +504,127 @@ fun FoxAngelScreen() {
                     contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
                     items(devices, key = { it.id }) { device ->
-                        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val lampOn = Regex("(?i)(^|[^a-z])on([^a-z]|$)").containsMatchIn(device.state)
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                                .clickable { selectedDeviceId = device.id },
+                            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(device.name, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                    Text(if (device.connected) "CONNECTED" else "DISCONNECTED",
-                                        color = if (device.connected) Color(0xFF4ADE80) else Color(0xFFF87171))
+                                    Text(
+                                        device.name,
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Filled.Lightbulb,
+                                        contentDescription = "FOX power",
+                                        tint = if (lampOn) Color(0xFFFFD54F) else Color.White.copy(alpha = 0.28f),
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Icon(
+                                        imageVector = if (device.connected) Icons.Filled.Wifi else Icons.Filled.WifiOff,
+                                        contentDescription = if (device.connected) "Connected" else "Disconnected",
+                                        tint = if (device.connected) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.28f),
+                                        modifier = Modifier.size(25.dp)
+                                    )
                                 }
-                                Text("IP: ${device.ip}", color = Color(0xFF8B9BB4), style = MaterialTheme.typography.bodySmall)
-                                Text("FOX STATE: ${device.state}", color = Color(0xFFB6C5D9))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    OutlinedButton(onClick = { editingDevice = device; showAddDialog = true }, modifier = Modifier.weight(1f)) { Text("EDIT") }
-                                    Button(onClick = { if (device.connected) disconnectDevice(device.id) else connectDevice(device.id) },
-                                        enabled = !device.busy, modifier = Modifier.weight(1f)) {
+                                Text(
+                                    if (selectedDeviceId == device.id) "SELECTED  •  ${device.state}" else device.state,
+                                    color = Color(0xFFB6C5D9),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedButton(
+                                        onClick = { editingDevice = device; showAddDialog = true },
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                    ) { Text("EDIT") }
+                                    Button(
+                                        onClick = { if (device.connected) disconnectDevice(device.id) else connectDevice(device.id) },
+                                        enabled = !device.busy,
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
                                         Text(if (device.busy) "WAIT…" else if (device.connected) "DISCONNECT" else "CONNECT")
                                     }
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Button(onClick = { runDevice(device.id, "set_state/?state=on", "ON") },
-                                        enabled = device.connected && !device.busy, modifier = Modifier.weight(1f),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF14532D))) { Text("ON") }
-                                    Button(onClick = { runDevice(device.id, "set_state/?state=off", "OFF") },
-                                        enabled = device.connected && !device.busy, modifier = Modifier.weight(1f),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7F1D1D))) { Text("OFF") }
-                                    OutlinedButton(onClick = { runDevice(device.id, "get_state/", "STATE") },
-                                        enabled = device.connected && !device.busy, modifier = Modifier.weight(1f)) { Text("STATE") }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    TextButton(
+                                        onClick = { runDevice(device.id, "set_state/?state=on", "ON") },
+                                        enabled = device.connected && !device.busy,
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("ON", color = Color(0xFFFFD54F)) }
+                                    TextButton(
+                                        onClick = { runDevice(device.id, "set_state/?state=off", "OFF") },
+                                        enabled = device.connected && !device.busy,
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("OFF", color = Color.White.copy(alpha = 0.65f)) }
+                                    TextButton(
+                                        onClick = { runDevice(device.id, "get_state/", "STATE") },
+                                        enabled = device.connected && !device.busy,
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("STATE", color = Blue) }
                                 }
                             }
                         }
                     }
                 }
 
-                VoiceDots(
-                    audioLevel = if (voiceEnabled && listening) audioLevel else 0f,
-                    active = voiceEnabled,
-                    modifier = Modifier.fillMaxWidth().height(174.dp)
-                )
-                Button(
-                    onClick = {
-                        if (voiceEnabled) {
-                            voiceEnabled = false
-                            speechRecognizer?.cancel()
-                            speechRecognizer?.destroy()
-                            speechRecognizer = null
-                            listening = false
-                            audioLevel = 0f
-                            message = "ANGEL arrêtée"
-                        } else {
-                            val permission = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
-                            if (permission == PackageManager.PERMISSION_GRANTED) {
-                                voiceEnabled = true
-                                startVoiceRecognition()
-                            } else {
-                                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        }
-                    },
-                    enabled = devices.any { it.connected },
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4C1D95))
-                ) { Text(if (voiceEnabled) "STOP ANGEL" else "VOICE ANGEL") }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier
+                            .size(154.dp)
+                            .clickable {
+                                if (keepListening || listening) {
+                                    keepListening = false
+                                    speechRecognizer?.cancel()
+                                    speechRecognizer?.destroy()
+                                    speechRecognizer = null
+                                    listening = false
+                                    speechActive = false
+                                    voiceLevel = 0f
+                                    showMicNotification(false)
+                                    message = "Écoute arrêtée"
+                                } else {
+                                    val micGranted = ContextCompat.checkSelfPermission(
+                                        context, Manifest.permission.RECORD_AUDIO
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (!micGranted) {
+                                        permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    } else if (
+                                        Build.VERSION.SDK_INT >= 33 &&
+                                        ContextCompat.checkSelfPermission(
+                                            context, Manifest.permission.POST_NOTIFICATIONS
+                                        ) != PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        keepListening = true
+                                        startVoiceRecognition()
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        VoiceParticleMic(active = speechActive, level = voiceLevel)
+                    }
+                    Text(
+                        if (keepListening || listening) "STOP ANGEL" else "VOICE ANGEL",
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
 
                 Spacer(Modifier.height(8.dp))
                 Text(message, color = Color(0xFFCBD5E1), style = MaterialTheme.typography.bodySmall)
@@ -531,6 +657,7 @@ fun FoxAngelScreen() {
                     if (old == null) {
                         val nextId = (devices.maxOfOrNull { it.id } ?: 0L) + 1L
                         devices.add(FoxDevice(nextId, name.trim(), ip.trim(), key))
+                        selectedDeviceId = nextId
                     } else {
                         val index = devices.indexOfFirst { it.id == old.id }
                         if (index >= 0) devices[index] = old.copy(name = name.trim(), ip = ip.trim(), key = key,
@@ -546,7 +673,9 @@ fun FoxAngelScreen() {
                 Row {
                     if (editingDevice != null) {
                         TextButton(onClick = {
-                            devices.removeAll { it.id == editingDevice!!.id }
+                            val deletedId = editingDevice!!.id
+                            devices.removeAll { it.id == deletedId }
+                            if (selectedDeviceId == deletedId) selectedDeviceId = devices.firstOrNull()?.id
                             saveDevices()
                             showAddDialog = false
                             editingDevice = null
