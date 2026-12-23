@@ -1,16 +1,12 @@
 package com.foxangel.app
 
 import android.Manifest
-import android.content.Intent
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -45,9 +41,20 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipInputStream
+import org.vosk.Model
+import org.vosk.Recognizer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -160,7 +167,8 @@ fun FoxAngelScreen() {
     var speechActive by remember { mutableStateOf(false) }
     var voiceLevel by remember { mutableStateOf(0f) }
     var message by remember { mutableStateOf("Ajoutez un appareil FOX puis connectez-vous") }
-    var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    var voiceJob by remember { mutableStateOf<Job?>(null) }
+    var voiceSessionId by remember { mutableIntStateOf(0) }
 
     fun saveDevices() {
         val array = JSONArray()
@@ -304,114 +312,164 @@ fun FoxAngelScreen() {
         manager.notify(if (open) 731 else 732, notification)
     }
 
+    fun stopVoiceRecognition() {
+        keepListening = false
+        voiceSessionId++
+        voiceJob?.cancel()
+        voiceJob = null
+        listening = false
+        speechActive = false
+        voiceLevel = 0f
+        showMicNotification(false)
+        message = "Écoute arrêtée"
+    }
+
     fun startVoiceRecognition() {
-        // Android SpeechRecognizer has no supported API flag to disable provider-generated start/end beeps.
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            keepListening = false
-            message = "Service de reconnaissance vocale indisponible"
-            showMicNotification(false)
+        if (voiceJob?.isActive == true) return
+        val micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (!micGranted) {
+            message = "Autorisation microphone refusée"
             return
         }
-        try {
-            speechRecognizer?.cancel()
-            speechRecognizer?.destroy()
-            val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
-            speechRecognizer = recognizer
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLanguage)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, speechLanguage)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-            }
-            recognizer.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {
-                    if (speechRecognizer === recognizer) {
+
+        keepListening = true
+        val session = ++voiceSessionId
+        voiceJob = scope.launch {
+            var audioRecord: AudioRecord? = null
+            var model: Model? = null
+            var recognizer: Recognizer? = null
+            try {
+                val modelInfo = when (speechLanguage) {
+                    "ar-TN" -> Triple("vosk-model-small-ar-tn-0.1-linto", "https://alphacephei.com/vosk/models/vosk-model-small-ar-tn-0.1-linto.zip", "العربية التونسية")
+                    "fr-FR" -> Triple("vosk-model-small-fr-0.22", "https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip", "Français")
+                    else -> Triple("vosk-model-small-en-us-0.15", "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip", "English")
+                }
+                val modelBase = File(context.filesDir, "vosk-models")
+                val modelFolder = File(modelBase, modelInfo.first)
+                val readyModel = withContext(Dispatchers.IO) {
+                    if (!File(modelFolder, "am").exists() || !File(modelFolder, "conf").exists()) {
+                        modelBase.mkdirs()
+                        val archive = File(modelBase, "${modelInfo.first}.zip.part")
+                        URL(modelInfo.second).openConnection().apply {
+                            connectTimeout = 20000
+                            readTimeout = 60000
+                        }.getInputStream().use { input ->
+                            FileOutputStream(archive).use { output -> input.copyTo(output) }
+                        }
+                        val staging = File(modelBase, "${modelInfo.first}-extract")
+                        staging.deleteRecursively()
+                        staging.mkdirs()
+                        ZipInputStream(BufferedInputStream(archive.inputStream())).use { zis ->
+                            var entry = zis.nextEntry
+                            while (entry != null) {
+                                val out = File(staging, entry.name)
+                                val canonicalRoot = staging.canonicalPath + File.separator
+                                if (!out.canonicalPath.startsWith(canonicalRoot)) error("Invalid model archive")
+                                if (entry.isDirectory) out.mkdirs() else {
+                                    out.parentFile?.mkdirs()
+                                    FileOutputStream(out).use { output -> zis.copyTo(output) }
+                                }
+                                zis.closeEntry()
+                                entry = zis.nextEntry
+                            }
+                        }
+                        val actual = staging.walkTopDown().firstOrNull {
+                            it.isDirectory && File(it, "am").exists() && File(it, "conf").exists()
+                        } ?: error("ملفات موديل الصوت غير مكتملة")
+                        modelFolder.deleteRecursively()
+                        if (!actual.renameTo(modelFolder)) {
+                            actual.copyRecursively(modelFolder, overwrite = true)
+                        }
+                        staging.deleteRecursively()
+                        archive.delete()
+                    }
+                    modelFolder
+                }
+
+                withContext(Dispatchers.Main) {
+                    if (session == voiceSessionId && keepListening) message = "تم تجهيز موديل ${modelInfo.third} — ANGEL تستمع"
+                }
+                model = withContext(Dispatchers.IO) { Model(readyModel.absolutePath) }
+                recognizer = withContext(Dispatchers.IO) { Recognizer(model, 16000.0f) }
+
+                val sampleRate = 16000
+                val minBuffer = AudioRecord.getMinBufferSize(
+                    sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+                )
+                if (minBuffer <= 0) error("تعذّر تهيئة الميكروفون")
+                val bufferSize = maxOf(minBuffer * 2, 8192)
+                audioRecord = AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
+                    sampleRate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufferSize
+                )
+                if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) error("الميكروفون غير متاح")
+                withContext(Dispatchers.Main) {
+                    if (session == voiceSessionId && keepListening) {
                         listening = true
                         showMicNotification(true)
-                        message = "ANGEL écoute…"
+                        message = "ANGEL écoute… (${modelInfo.third})"
                     }
                 }
-                override fun onBeginningOfSpeech() {
-                    speechActive = true
-                    message = "Voix détectée…"
-                }
-                override fun onRmsChanged(rmsdB: Float) {
-                    voiceLevel = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
-                }
-                override fun onBufferReceived(buffer: ByteArray?) = Unit
-                override fun onEndOfSpeech() {
-                    speechActive = false
-                    voiceLevel = 0f
-                    message = "Analyse de la commande…"
-                }
-                override fun onError(error: Int) {
-                    val isCurrent = speechRecognizer === recognizer
-                    if (isCurrent) {
-                        speechRecognizer = null
-                        listening = false
-                        speechActive = false
-                        voiceLevel = 0f
-                        message = when (error) {
-                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Permission microphone refusée"
-                            SpeechRecognizer.ERROR_NO_MATCH -> "ما سمعتش أمر واضح — نعاود نسمع"
-                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "نستنى في صوتك…"
-                            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Erreur réseau du service vocal"
-                            SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "Langue non disponible sur le téléphone"
-                            else -> "Erreur de reconnaissance vocale: $error"
-                        }
+                withContext(Dispatchers.IO) {
+                    audioRecord?.startRecording()
+                    val buffer = ShortArray(bufferSize / 2)
+                    while (isActive && keepListening && session == voiceSessionId) {
+                        val count = audioRecord?.read(buffer, 0, buffer.size) ?: -1
+                        if (count > 0) {
+                            val speechFound = recognizer?.acceptWaveForm(buffer, count) ?: false
+                            if (speechFound) {
+                                val result = recognizer?.result.orEmpty()
+                                val heard = runCatching { JSONObject(result).optString("text", "") }.getOrDefault("")
+                                if (heard.isNotBlank()) withContext(Dispatchers.Main) {
+                                    if (session == voiceSessionId && keepListening) {
+                                        speechActive = false
+                                        voiceLevel = 0f
+                                        message = "Entendu: $heard"
+                                        handleVoice(heard)
+                                    }
+                                }
+                            } else {
+                                val partial = recognizer?.partialResult.orEmpty()
+                                val heardPartial = runCatching { JSONObject(partial).optString("partial", "") }.getOrDefault("")
+                                withContext(Dispatchers.Main) {
+                                    if (session == voiceSessionId && keepListening) {
+                                        speechActive = heardPartial.isNotBlank()
+                                        voiceLevel = if (heardPartial.isNotBlank()) 0.55f else 0f
+                                        if (heardPartial.isNotBlank()) message = "J'entends: $heardPartial"
+                                    }
+                                }
+                            }
+                        } else if (count < 0) error("Erreur de lecture du microphone: $count")
                     }
-                    recognizer.destroy()
-                    val retry = keepListening && error in setOf(
-                        SpeechRecognizer.ERROR_NO_MATCH,
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-                    )
-                    if (retry) {
-                        scope.launch {
-                            delay(450)
-                            if (keepListening) startVoiceRecognition()
-                        }
-                    } else if (keepListening) {
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    if (session == voiceSessionId) {
                         keepListening = false
-                        showMicNotification(false)
-                    }
-                }
-                override fun onResults(results: Bundle?) {
-                    val isCurrent = speechRecognizer === recognizer
-                    if (isCurrent) {
-                        speechRecognizer = null
                         listening = false
                         speechActive = false
                         voiceLevel = 0f
-                        val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                            ?.firstOrNull().orEmpty()
-                        if (heard.isBlank()) message = "Aucune parole reconnue" else handleVoice(heard)
-                    }
-                    recognizer.destroy()
-                    if (isCurrent && keepListening) {
-                        scope.launch {
-                            delay(450)
-                            if (keepListening) startVoiceRecognition()
-                        }
+                        showMicNotification(false)
+                        message = "Erreur Vosk: ${e.message ?: "impossible de démarrer"}"
                     }
                 }
-                override fun onPartialResults(partialResults: Bundle?) {
-                    val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    if (!partial.isNullOrBlank()) message = "J'entends: $partial"
+            } finally {
+                runCatching { audioRecord?.stop() }
+                audioRecord?.release()
+                runCatching { recognizer?.close() }
+                runCatching { model?.close() }
+                withContext(Dispatchers.Main) {
+                    if (session == voiceSessionId) {
+                        listening = false
+                        speechActive = false
+                        voiceLevel = 0f
+                        if (!keepListening) showMicNotification(false)
+                    }
                 }
-                override fun onEvent(eventType: Int, params: Bundle?) = Unit
-            })
-            message = "Démarrage de l'écoute…"
-            recognizer.startListening(intent)
-        } catch (e: Exception) {
-            speechRecognizer?.destroy()
-            speechRecognizer = null
-            listening = false
-            keepListening = false
-            speechActive = false
-            voiceLevel = 0f
-            showMicNotification(false)
-            message = "Impossible de démarrer la reconnaissance: ${e.message ?: "erreur"}"
+            }
         }
     }
 
@@ -443,9 +501,9 @@ fun FoxAngelScreen() {
         onDispose {
             if (keepListening) showMicNotification(false)
             keepListening = false
-            speechRecognizer?.cancel()
-            speechRecognizer?.destroy()
-            speechRecognizer = null
+            voiceSessionId++
+            voiceJob?.cancel()
+            voiceJob = null
         }
     }
 
@@ -470,12 +528,15 @@ fun FoxAngelScreen() {
                             }
                             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                 DropdownMenuItem(text = { Text("العربية") }, onClick = {
-                                    speechLanguage = "ar-TN"; menuExpanded = false; message = "لغة الصوت: العربية"
+                                    if (keepListening) stopVoiceRecognition()
+                                    speechLanguage = "ar-TN"; menuExpanded = false; message = "لغة الصوت: العربية التونسية"
                                 }, trailingIcon = { if (speechLanguage == "ar-TN") Text("✓") })
                                 DropdownMenuItem(text = { Text("Français") }, onClick = {
+                                    if (keepListening) stopVoiceRecognition()
                                     speechLanguage = "fr-FR"; menuExpanded = false; message = "Langue vocale : Français"
                                 }, trailingIcon = { if (speechLanguage == "fr-FR") Text("✓") })
                                 DropdownMenuItem(text = { Text("English") }, onClick = {
+                                    if (keepListening) stopVoiceRecognition()
                                     speechLanguage = "en-US"; menuExpanded = false; message = "Voice language: English"
                                 }, trailingIcon = { if (speechLanguage == "en-US") Text("✓") })
                             }
@@ -587,15 +648,7 @@ fun FoxAngelScreen() {
                             .size(154.dp)
                             .clickable {
                                 if (keepListening || listening) {
-                                    keepListening = false
-                                    speechRecognizer?.cancel()
-                                    speechRecognizer?.destroy()
-                                    speechRecognizer = null
-                                    listening = false
-                                    speechActive = false
-                                    voiceLevel = 0f
-                                    showMicNotification(false)
-                                    message = "Écoute arrêtée"
+                                    stopVoiceRecognition()
                                 } else {
                                     val micGranted = ContextCompat.checkSelfPermission(
                                         context, Manifest.permission.RECORD_AUDIO
