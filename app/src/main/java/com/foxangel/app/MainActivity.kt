@@ -66,6 +66,135 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+
+private data class Strings(
+    val subtitle: String, val myDevices: String, val addDevice: String,
+    val edit: String, val connect: String, val disconnect: String, val wait: String,
+    val selected: String, val voiceStart: String, val voiceStop: String,
+    val hint: String, val addTitle: String, val editTitle: String,
+    val deviceName: String, val ipAddress: String, val apiKey: String,
+    val save: String, val delete: String, val cancel: String,
+    val askAdd: String, val fillFields: String, val connOk: String, val connFail: String,
+    val disconnectedMsg: String, val micDenied: String, val stopped: String,
+    val heard: String, val hearing: String, val sayAngel: String, val unknownCmd: String,
+    val sayDeviceName: String, val noneConnected: String, val saved: String, val deleted: String,
+    val modelReady: String, val listening: String, val voskError: String,
+    val micOpen: String, val micClosed: String, val langChanged: String,
+    val modelBroken: String, val micInitFail: String, val micBusy: String,
+    val downloading: String, val micReadErr: String
+)
+
+private val StringsFr = Strings(
+    subtitle = "MULTI FOX CONTROL", myDevices = "MES APPAREILS FOX", addDevice = "+ AJOUTER",
+    edit = "MODIFIER", connect = "CONNECTER", disconnect = "DÉCONNECTER", wait = "ATTENDEZ…",
+    selected = "SÉLECTIONNÉ", voiceStart = "VOICE ANGEL", voiceStop = "STOP ANGEL",
+    hint = "Dites le nom de l'appareil dans la commande quand plusieurs sont connectés.",
+    addTitle = "Ajouter un appareil FOX", editTitle = "Modifier l'appareil FOX",
+    deviceName = "Nom de l'appareil", ipAddress = "Adresse IP", apiKey = "Clé API REST",
+    save = "ENREGISTRER", delete = "SUPPRIMER", cancel = "ANNULER",
+    askAdd = "Ajoutez un appareil FOX puis connectez-vous",
+    fillFields = "Complétez l'adresse IP et la clé API de %s",
+    connOk = "%s : connexion réussie", connFail = "%s : %s",
+    disconnectedMsg = "Appareil déconnecté de l'application",
+    micDenied = "Autorisation microphone refusée", stopped = "Écoute arrêtée",
+    heard = "Entendu : %s", hearing = "J'entends : %s",
+    sayAngel = "Entendu : %s — dites ANGEL avant la commande",
+    unknownCmd = "Entendu : %s — commande ANGEL non reconnue",
+    sayDeviceName = "Dites le nom de l'appareil, par exemple : Angel allume FOX SALON",
+    noneConnected = "Aucun appareil connecté. Appuyez d'abord sur CONNECTER.",
+    saved = "Appareil enregistré", deleted = "Appareil supprimé",
+    modelReady = "Modèle %s prêt — ANGEL écoute", listening = "ANGEL écoute… (%s)",
+    voskError = "Erreur Vosk : %s", micOpen = "Microphone ouvert — ANGEL écoute",
+    micClosed = "Microphone fermé — ANGEL arrêté", langChanged = "Langue vocale : Français",
+    modelBroken = "Fichiers du modèle vocal incomplets",
+    micInitFail = "Impossible d'initialiser le microphone", micBusy = "Microphone indisponible",
+    downloading = "Téléchargement du modèle %s… (première fois seulement)",
+    micReadErr = "Erreur de lecture du microphone : %s"
+)
+
+private val StringsEn = Strings(
+    subtitle = "MULTI FOX CONTROL", myDevices = "MY FOX DEVICES", addDevice = "+ ADD DEVICE",
+    edit = "EDIT", connect = "CONNECT", disconnect = "DISCONNECT", wait = "WAIT…",
+    selected = "SELECTED", voiceStart = "VOICE ANGEL", voiceStop = "STOP ANGEL",
+    hint = "Say the device name in your command when several are connected.",
+    addTitle = "Add FOX device", editTitle = "Edit FOX device",
+    deviceName = "Device name", ipAddress = "IP address", apiKey = "REST API KEY",
+    save = "SAVE", delete = "DELETE", cancel = "CANCEL",
+    askAdd = "Add a FOX device, then connect",
+    fillFields = "Fill in the IP address and API key for %s",
+    connOk = "%s: connected", connFail = "%s: %s",
+    disconnectedMsg = "Device disconnected from the app",
+    micDenied = "Microphone permission denied", stopped = "Listening stopped",
+    heard = "Heard: %s", hearing = "Hearing: %s",
+    sayAngel = "Heard: %s — say ANGEL before the command",
+    unknownCmd = "Heard: %s — ANGEL command not recognised",
+    sayDeviceName = "Say the device name, for example: Angel turn on FOX SALON",
+    noneConnected = "No device connected. Tap CONNECT first.",
+    saved = "Device saved", deleted = "Device deleted",
+    modelReady = "%s model ready — ANGEL is listening", listening = "ANGEL is listening… (%s)",
+    voskError = "Vosk error: %s", micOpen = "Microphone open — ANGEL is listening",
+    micClosed = "Microphone closed — ANGEL stopped", langChanged = "Voice language: English",
+    modelBroken = "Voice model files are incomplete",
+    micInitFail = "Could not initialise the microphone", micBusy = "Microphone unavailable",
+    downloading = "Downloading %s model… (first time only)",
+    micReadErr = "Microphone read error: %s"
+)
+
+private val StringsAr = Strings(
+    subtitle = "التحكم في أجهزة FOX", myDevices = "أجهزة FOX متاعي", addDevice = "+ زيد جهاز",
+    edit = "تعديل", connect = "اتصال", disconnect = "قطع الاتصال", wait = "استنى…",
+    selected = "مختار", voiceStart = "ابدا ANGEL", voiceStop = "وقّف ANGEL",
+    hint = "سمّي الجهاز في الأمر الصوتي كي يكونو برشا أجهزة متصلين.",
+    addTitle = "زيد جهاز FOX", editTitle = "عدّل جهاز FOX",
+    deviceName = "اسم الجهاز", ipAddress = "عنوان IP", apiKey = "مفتاح REST API",
+    save = "حفظ", delete = "مسح", cancel = "إلغاء",
+    askAdd = "زيد جهاز FOX وبعد اعمل اتصال",
+    fillFields = "كمّل عنوان IP ومفتاح API متاع %s",
+    connOk = "%s: الاتصال نجح", connFail = "%s: %s",
+    disconnectedMsg = "الجهاز تقطع من التطبيق",
+    micDenied = "إذن الميكروفون مرفوض", stopped = "الاستماع وقف",
+    heard = "سمعت: %s", hearing = "نسمع: %s",
+    sayAngel = "سمعت: %s — قول ANGEL قبل الأمر",
+    unknownCmd = "سمعت: %s — أمر ANGEL مش مفهوم",
+    sayDeviceName = "سمّي الجهاز في الأمر، مثلاً: Angel شعل FOX SALON",
+    noneConnected = "ما فماش جهاز متصل. اضغط اتصال الأول.",
+    saved = "الجهاز تسجّل", deleted = "الجهاز تمسح",
+    modelReady = "موديل %s حاضر — ANGEL تسمع", listening = "ANGEL تسمع… (%s)",
+    voskError = "خطأ Vosk: %s", micOpen = "الميكروفون مفتوح — ANGEL تسمع",
+    micClosed = "الميكروفون مسكّر — ANGEL وقفت", langChanged = "لغة الصوت: العربية التونسية",
+    modelBroken = "ملفات موديل الصوت ناقصة",
+    micInitFail = "ما نجمتش نشغّل الميكروفون", micBusy = "الميكروفون مش متاح",
+    downloading = "تنزيل موديل %s… (أول مرة برك)",
+    micReadErr = "خطأ في قراءة الميكروفون: %s"
+)
+
+private fun stringsFor(lang: String): Strings = when (lang) {
+    "ar-TN" -> StringsAr
+    "en-US" -> StringsEn
+    else -> StringsFr
+}
+
+// Same folding as normalize(): strip tashkeel and unify hamza forms so word lists match what Vosk returns.
+private fun foldHamza(words: Set<String>): Set<String> = words.map {
+    it.replace("\\p{Mn}+".toRegex(), "").replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+}.toSet()
+
+// Command words, combined from all three languages so every language accepts them.
+private val WAKE_WORDS = foldHamza(setOf("angel", "angeul", "angelo", "anjel", "ange", "أنجل", "انجل", "انجيل", "أنجيل", "إنجل"))
+private val OFF_WORDS = foldHamza(setOf(
+    "off", "eteins", "eteint", "eteindre", "etein", "coupe", "couper", "arrete", "arreter", "ferme", "fermer",
+    "طفي", "اطفي", "اطفئ", "اطفى", "طفّي", "أطفئ", "أطفي", "سكر", "سكّر", "اسكر", "سكرلي", "طفيلي", "اغلق", "أغلق", "وقف", "وقّف"
+))
+private val ON_WORDS = foldHamza(setOf(
+    "on", "allume", "allumer", "allumez", "active", "activer", "demarre", "demarrer", "ouvre", "ouvrir",
+    "start", "open", "enable",
+    "شعل", "اشعل", "أشعل", "شغل", "شغّل", "اشغل", "ولع", "ولّع", "افتح", "فتح", "شعلي", "شعللي", "ولعلي"
+))
+private val STATE_WORDS = foldHamza(setOf(
+    "state", "status", "statut", "etat", "check",
+    "حالة", "الحالة", "حالته", "شنية", "شنوة", "شنو", "كيفاش", "وضعية", "الوضعية"
+))
+
 private val Bg = Color(0xFF071B38)
 private val Panel = Color.Transparent
 private val Blue = Color(0xFF38BDF8)
@@ -126,7 +255,6 @@ class MainActivity : ComponentActivity() {
         setContent { FoxAngelScreen() }
     }
 }
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FoxAngelScreen() {
@@ -158,7 +286,8 @@ fun FoxAngelScreen() {
 
     val devices = remember { mutableStateListOf<FoxDevice>().apply { addAll(loadDevices()) } }
     var selectedDeviceId by remember { mutableStateOf(devices.firstOrNull()?.id) }
-    var speechLanguage by remember { mutableStateOf("fr-FR") }
+    var speechLanguage by remember { mutableStateOf(prefs.getString("lang", "fr-FR") ?: "fr-FR") }
+    val t = stringsFor(speechLanguage)
     var menuExpanded by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var editingDevice by remember { mutableStateOf<FoxDevice?>(null) }
@@ -166,7 +295,7 @@ fun FoxAngelScreen() {
     var keepListening by remember { mutableStateOf(false) }
     var speechActive by remember { mutableStateOf(false) }
     var voiceLevel by remember { mutableStateOf(0f) }
-    var message by remember { mutableStateOf("Ajoutez un appareil FOX puis connectez-vous") }
+    var message by remember { mutableStateOf(stringsFor(prefs.getString("lang", "fr-FR") ?: "fr-FR").askAdd) }
     var voiceJob by remember { mutableStateOf<Job?>(null) }
     var voiceSessionId by remember { mutableIntStateOf(0) }
 
@@ -209,7 +338,7 @@ fun FoxAngelScreen() {
     fun connectDevice(id: Long) {
         val device = devices.firstOrNull { it.id == id } ?: return
         if (device.ip.isBlank() || device.key.isBlank()) {
-            message = "Complétez l'adresse IP et la clé API de ${device.name}"
+            message = t.fillFields.format(device.name)
             return
         }
         updateDevice(id) { it.copy(busy = true) }
@@ -217,17 +346,17 @@ fun FoxAngelScreen() {
             try {
                 val state = request(device, "get_state/")
                 updateDevice(id) { it.copy(connected = true, state = state.take(80), busy = false) }
-                message = "${device.name}: connexion réussie"
+                message = t.connOk.format(device.name)
             } catch (e: Exception) {
                 updateDevice(id) { it.copy(connected = false, state = "DISCONNECTED", busy = false) }
-                message = "${device.name}: ${e.message ?: "connexion impossible"}"
+                message = t.connFail.format(device.name, e.message ?: "—")
             }
         }
     }
 
     fun disconnectDevice(id: Long) {
         updateDevice(id) { it.copy(connected = false, state = "DISCONNECTED", busy = false) }
-        message = "Appareil déconnecté de l'application"
+        message = t.disconnectedMsg
     }
 
     fun runDevice(id: Long, path: String, label: String) {
@@ -242,7 +371,7 @@ fun FoxAngelScreen() {
                 message = "${device.name} — $label: $result"
             } catch (e: Exception) {
                 updateDevice(id) { it.copy(connected = false, state = "DISCONNECTED", busy = false) }
-                message = "${device.name}: ${e.message ?: "erreur FOX"}"
+                message = t.connFail.format(device.name, e.message ?: "FOX")
             }
         }
     }
@@ -250,41 +379,36 @@ fun FoxAngelScreen() {
     fun normalize(value: String): String =
         Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
             .replace("\\p{Mn}+".toRegex(), "")
+            .replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
             .replace("’", " ").replace("'", " ").trim()
 
     fun handleVoice(text: String) {
         val normalized = normalize(text)
         val words = normalized.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }
-        val wake = words.any { it in setOf("angel", "angeul", "أنجل", "انجل", "انجيل") }
+        val wake = words.any { it in WAKE_WORDS || it.startsWith("angel") || it.startsWith("انجل") }
         if (!wake) {
-            message = "Entendu: $text — dites ANGEL avant la commande"
+            message = t.sayAngel.format(text)
             return
         }
 
-        val offWords = setOf("off", "eteins", "eteint", "eteindre", "coupe", "couper", "arrete",
-            "طفي", "اطفي", "اطفئ", "اطفى", "سكر", "سكّر", "طفيلي")
-        val onWords = setOf("on", "allume", "allumer", "allumez", "active", "activer", "demarre",
-            "شعل", "اشعل", "شغل", "شغّل", "ولع", "ولّع")
-        val stateWords = setOf("state", "status", "statut", "etat", "حالة", "الحالة", "شنية", "شنو")
-
         val matchedDevice = devices.firstOrNull { d ->
-            val nameWords = normalize(d.name).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }
-            nameWords.isNotEmpty() && normalized.contains(normalize(d.name))
+            val n = normalize(d.name)
+            n.isNotBlank() && normalized.contains(n)
         }
         val target = matchedDevice ?: devices.firstOrNull { it.id == selectedDeviceId && it.connected }
             ?: devices.filter { it.connected }.singleOrNull()
         if (target == null) {
-            message = if (devices.count { it.connected } > 1)
-                "سمّي الجهاز في الأمر الصوتي، مثلاً: Angel شعل FOX SALON"
-            else "ما فماش جهاز متصل. اعمل CONNECT الأول."
+            message = if (devices.count { it.connected } > 1) t.sayDeviceName else t.noneConnected
             return
         }
 
+        // Arabic text has no accents but may carry tashkeel; strip it before matching.
+        val clean = words.map { it.replace("\\p{Mn}+".toRegex(), "") }
         when {
-            words.any { it in offWords } -> runDevice(target.id, "set_state/?state=off", "OFF")
-            words.any { it in onWords } -> runDevice(target.id, "set_state/?state=on", "ON")
-            words.any { it in stateWords } -> runDevice(target.id, "get_state/", "STATE")
-            else -> message = "Entendu: $text — commande ANGEL non reconnue"
+            clean.any { it in OFF_WORDS } -> runDevice(target.id, "set_state/?state=off", "OFF")
+            clean.any { it in ON_WORDS } -> runDevice(target.id, "set_state/?state=on", "ON")
+            clean.any { it in STATE_WORDS } -> runDevice(target.id, "get_state/", "STATE")
+            else -> message = t.unknownCmd.format(text)
         }
     }
 
@@ -306,7 +430,7 @@ fun FoxAngelScreen() {
         val notification = Notification.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("FOX ANGEL")
-            .setContentText(if (open) "الميكروفون مفتوح — ANGEL تستمع" else "الميكروفون مغلق — ANGEL توقفت")
+            .setContentText(if (open) t.micOpen else t.micClosed)
             .setAutoCancel(true)
             .build()
         manager.notify(if (open) 731 else 732, notification)
@@ -321,14 +445,13 @@ fun FoxAngelScreen() {
         speechActive = false
         voiceLevel = 0f
         showMicNotification(false)
-        message = "Écoute arrêtée"
+        message = t.stopped
     }
-
-    fun startVoiceRecognition() {
+        fun startVoiceRecognition() {
         if (voiceJob?.isActive == true) return
         val micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (!micGranted) {
-            message = "Autorisation microphone refusée"
+            message = t.micDenied
             return
         }
 
@@ -344,6 +467,7 @@ fun FoxAngelScreen() {
                     "fr-FR" -> Triple("vosk-model-small-fr-0.22", "https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip", "Français")
                     else -> Triple("vosk-model-small-en-us-0.15", "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip", "English")
                 }
+                withContext(Dispatchers.Main) { if (session == voiceSessionId) message = t.downloading.format(modelInfo.third) }
                 val modelBase = File(context.filesDir, "vosk-models")
                 val modelFolder = File(modelBase, modelInfo.first)
                 val readyModel = withContext(Dispatchers.IO) {
@@ -375,7 +499,7 @@ fun FoxAngelScreen() {
                         }
                         val actual = staging.walkTopDown().firstOrNull {
                             it.isDirectory && File(it, "am").exists() && File(it, "conf").exists()
-                        } ?: error("ملفات موديل الصوت غير مكتملة")
+                        } ?: error(t.modelBroken)
                         modelFolder.deleteRecursively()
                         if (!actual.renameTo(modelFolder)) {
                             actual.copyRecursively(modelFolder, overwrite = true)
@@ -387,7 +511,7 @@ fun FoxAngelScreen() {
                 }
 
                 withContext(Dispatchers.Main) {
-                    if (session == voiceSessionId && keepListening) message = "تم تجهيز موديل ${modelInfo.third} — ANGEL تستمع"
+                    if (session == voiceSessionId && keepListening) message = t.modelReady.format(modelInfo.third)
                 }
                 model = withContext(Dispatchers.IO) { Model(readyModel.absolutePath) }
                 recognizer = withContext(Dispatchers.IO) { Recognizer(model, 16000.0f) }
@@ -396,7 +520,7 @@ fun FoxAngelScreen() {
                 val minBuffer = AudioRecord.getMinBufferSize(
                     sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
                 )
-                if (minBuffer <= 0) error("تعذّر تهيئة الميكروفون")
+                if (minBuffer <= 0) error(t.micInitFail)
                 val bufferSize = maxOf(minBuffer * 2, 8192)
                 audioRecord = AudioRecord(
                     MediaRecorder.AudioSource.MIC,
@@ -405,12 +529,12 @@ fun FoxAngelScreen() {
                     AudioFormat.ENCODING_PCM_16BIT,
                     bufferSize
                 )
-                if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) error("الميكروفون غير متاح")
+                if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) error(t.micBusy)
                 withContext(Dispatchers.Main) {
                     if (session == voiceSessionId && keepListening) {
                         listening = true
                         showMicNotification(true)
-                        message = "ANGEL écoute… (${modelInfo.third})"
+                        message = t.listening.format(modelInfo.third)
                     }
                 }
                 withContext(Dispatchers.IO) {
@@ -427,7 +551,7 @@ fun FoxAngelScreen() {
                                     if (session == voiceSessionId && keepListening) {
                                         speechActive = false
                                         voiceLevel = 0f
-                                        message = "Entendu: $heard"
+                                        message = t.heard.format(heard)
                                         handleVoice(heard)
                                     }
                                 }
@@ -438,11 +562,11 @@ fun FoxAngelScreen() {
                                     if (session == voiceSessionId && keepListening) {
                                         speechActive = heardPartial.isNotBlank()
                                         voiceLevel = if (heardPartial.isNotBlank()) 0.55f else 0f
-                                        if (heardPartial.isNotBlank()) message = "J'entends: $heardPartial"
+                                        if (heardPartial.isNotBlank()) message = t.hearing.format(heardPartial)
                                     }
                                 }
                             }
-                        } else if (count < 0) error("Erreur de lecture du microphone: $count")
+                        } else if (count < 0) error(t.micReadErr.format(count))
                     }
                 }
             } catch (e: Exception) {
@@ -453,7 +577,7 @@ fun FoxAngelScreen() {
                         speechActive = false
                         voiceLevel = 0f
                         showMicNotification(false)
-                        message = "Erreur Vosk: ${e.message ?: "impossible de démarrer"}"
+                        message = t.voskError.format(e.message ?: "?")
                     }
                 }
             } finally {
@@ -494,7 +618,7 @@ fun FoxAngelScreen() {
                 keepListening = true
                 startVoiceRecognition()
             }
-        } else message = "Autorisation microphone refusée"
+        } else message = t.micDenied
     }
 
     DisposableEffect(Unit) {
@@ -507,7 +631,12 @@ fun FoxAngelScreen() {
         }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(
+    val layoutDir = if (speechLanguage == "ar-TN")
+        androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalLayoutDirection provides layoutDir
+    ) {
+            MaterialTheme(colorScheme = darkColorScheme(
         background = Bg, surface = Panel, primary = Blue,
         onBackground = Color.White, onSurface = Color.White
     )) {
@@ -519,7 +648,7 @@ fun FoxAngelScreen() {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("FOX ANGEL", style = MaterialTheme.typography.headlineLarge, color = Color.White)
-                        Text("MULTI FOX CONTROL", color = Color(0xFF8B9BB4))
+                        Text(t.subtitle, color = Color(0xFF8B9BB4))
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box {
@@ -529,15 +658,15 @@ fun FoxAngelScreen() {
                             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                 DropdownMenuItem(text = { Text("العربية") }, onClick = {
                                     if (keepListening) stopVoiceRecognition()
-                                    speechLanguage = "ar-TN"; menuExpanded = false; message = "لغة الصوت: العربية التونسية"
+                                    speechLanguage = "ar-TN"; prefs.edit().putString("lang", "ar-TN").apply(); menuExpanded = false; message = StringsAr.langChanged
                                 }, trailingIcon = { if (speechLanguage == "ar-TN") Text("✓") })
                                 DropdownMenuItem(text = { Text("Français") }, onClick = {
                                     if (keepListening) stopVoiceRecognition()
-                                    speechLanguage = "fr-FR"; menuExpanded = false; message = "Langue vocale : Français"
+                                    speechLanguage = "fr-FR"; prefs.edit().putString("lang", "fr-FR").apply(); menuExpanded = false; message = StringsFr.langChanged
                                 }, trailingIcon = { if (speechLanguage == "fr-FR") Text("✓") })
                                 DropdownMenuItem(text = { Text("English") }, onClick = {
                                     if (keepListening) stopVoiceRecognition()
-                                    speechLanguage = "en-US"; menuExpanded = false; message = "Voice language: English"
+                                    speechLanguage = "en-US"; prefs.edit().putString("lang", "en-US").apply(); menuExpanded = false; message = StringsEn.langChanged
                                 }, trailingIcon = { if (speechLanguage == "en-US") Text("✓") })
                             }
                         }
@@ -555,8 +684,8 @@ fun FoxAngelScreen() {
 
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("MY FOX DEVICES", color = Color.White, style = MaterialTheme.typography.titleMedium)
-                    Button(onClick = { editingDevice = null; showAddDialog = true }) { Text("+ ADD DEVICE") }
+                    Text(t.myDevices, color = Color.White, style = MaterialTheme.typography.titleMedium)
+                    Button(onClick = { editingDevice = null; showAddDialog = true }) { Text(t.addDevice) }
                 }
 
                 LazyColumn(
@@ -600,7 +729,7 @@ fun FoxAngelScreen() {
                                     )
                                 }
                                 Text(
-                                    if (selectedDeviceId == device.id) "SELECTED  •  ${device.state}" else device.state,
+                                    if (selectedDeviceId == device.id) "${t.selected}  •  ${device.state}" else device.state,
                                     color = Color(0xFFB6C5D9),
                                     style = MaterialTheme.typography.bodySmall,
                                     maxLines = 1
@@ -610,14 +739,14 @@ fun FoxAngelScreen() {
                                         onClick = { editingDevice = device; showAddDialog = true },
                                         modifier = Modifier.weight(1f),
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                    ) { Text("EDIT") }
+                                    ) { Text(t.edit) }
                                     Button(
                                         onClick = { if (device.connected) disconnectDevice(device.id) else connectDevice(device.id) },
                                         enabled = !device.busy,
                                         modifier = Modifier.weight(1f),
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                                     ) {
-                                        Text(if (device.busy) "WAIT…" else if (device.connected) "DISCONNECT" else "CONNECT")
+                                        Text(if (device.busy) t.wait else if (device.connected) t.disconnect else t.connect)
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -673,7 +802,7 @@ fun FoxAngelScreen() {
                         VoiceParticleMic(active = speechActive, level = voiceLevel)
                     }
                     Text(
-                        if (keepListening || listening) "STOP ANGEL" else "VOICE ANGEL",
+                        if (keepListening || listening) t.voiceStop else t.voiceStart,
                         color = Color.White,
                         style = MaterialTheme.typography.titleMedium
                     )
@@ -681,10 +810,11 @@ fun FoxAngelScreen() {
 
                 Spacer(Modifier.height(8.dp))
                 Text(message, color = Color(0xFFCBD5E1), style = MaterialTheme.typography.bodySmall)
-                Text("Choose a device name in voice commands when several are connected.",
+                Text(t.hint,
                     color = Color(0xFF64748B), style = MaterialTheme.typography.labelSmall)
             }
         }
+    }
     }
 
     if (showAddDialog) {
@@ -693,13 +823,13 @@ fun FoxAngelScreen() {
         var key by remember(showAddDialog, editingDevice) { mutableStateOf(editingDevice?.key ?: "") }
         AlertDialog(
             onDismissRequest = { showAddDialog = false; editingDevice = null },
-            title = { Text(if (editingDevice == null) "Add FOX device" else "Edit FOX device") },
+            title = { Text(if (editingDevice == null) t.addTitle else t.editTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Device name") }, singleLine = true)
-                    OutlinedTextField(value = ip, onValueChange = { ip = it }, label = { Text("IP address") },
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(t.deviceName) }, singleLine = true)
+                    OutlinedTextField(value = ip, onValueChange = { ip = it }, label = { Text(t.ipAddress) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), singleLine = true)
-                    OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("REST API KEY") },
+                    OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text(t.apiKey) },
                         visualTransformation = PasswordVisualTransformation(), singleLine = true)
                 }
             },
@@ -719,8 +849,8 @@ fun FoxAngelScreen() {
                     saveDevices()
                     showAddDialog = false
                     editingDevice = null
-                    message = "Appareil enregistré"
-                }) { Text("SAVE") }
+                    message = t.saved
+                }) { Text(t.save) }
             },
             dismissButton = {
                 Row {
@@ -732,10 +862,10 @@ fun FoxAngelScreen() {
                             saveDevices()
                             showAddDialog = false
                             editingDevice = null
-                            message = "Appareil supprimé"
-                        }) { Text("DELETE", color = Color(0xFFF87171)) }
+                            message = t.deleted
+                        }) { Text(t.delete, color = Color(0xFFF87171)) }
                     }
-                    TextButton(onClick = { showAddDialog = false; editingDevice = null }) { Text("CANCEL") }
+                    TextButton(onClick = { showAddDialog = false; editingDevice = null }) { Text(t.cancel) }
                 }
             }
         )
