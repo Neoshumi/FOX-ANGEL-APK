@@ -182,7 +182,7 @@ private fun foldHamza(words: Set<String>): Set<String> = words.map {
 // Command words, combined from all three languages so every language accepts them.
 private val WAKE_WORDS = foldHamza(setOf("angel", "angeul", "angelo", "anjel", "ange", "أنجل", "انجل", "انجيل", "أنجيل", "إنجل"))
 private val OFF_WORDS = foldHamza(setOf(
-    "off", "eteins", "eteint", "eteindre", "etein", "coupe", "couper", "arrete", "arreter", "ferme", "fermer",
+    "off", "of", "eteins", "eteint", "eteindre", "etein", "coupe", "couper", "arrete", "arreter", "ferme", "fermer",
     "طفي", "اطفي", "اطفئ", "اطفى", "طفّي", "أطفئ", "أطفي", "سكر", "سكّر", "اسكر", "سكرلي", "طفيلي", "اغلق", "أغلق", "وقف", "وقّف"
 ))
 private val ON_WORDS = foldHamza(setOf(
