@@ -295,6 +295,10 @@ fun FoxAngelScreen() {
     var keepListening by remember { mutableStateOf(false) }
     var speechActive by remember { mutableStateOf(false) }
     var voiceLevel by remember { mutableStateOf(0f) }
+    var modelLoading by remember { mutableStateOf(false) }
+    var modelProgress by remember { mutableFloatStateOf(0f) }
+    var modelProgressIndeterminate by remember { mutableStateOf(true) }
+    var modelProgressText by remember { mutableStateOf("") }
     var message by remember { mutableStateOf(stringsFor(prefs.getString("lang", "fr-FR") ?: "fr-FR").askAdd) }
     var voiceJob by remember { mutableStateOf<Job?>(null) }
     var voiceSessionId by remember { mutableIntStateOf(0) }
@@ -442,6 +446,7 @@ fun FoxAngelScreen() {
         voiceJob?.cancel()
         voiceJob = null
         listening = false
+        modelLoading = false
         speechActive = false
         voiceLevel = 0f
         showMicNotification(false)
@@ -456,6 +461,14 @@ fun FoxAngelScreen() {
         }
 
         keepListening = true
+        modelLoading = true
+        modelProgress = 0f
+        modelProgressIndeterminate = true
+        modelProgressText = when (speechLanguage) {
+            "ar-TN" -> "جاري تحضير موديل اللغة…"
+            "en-US" -> "Preparing voice model…"
+            else -> "Préparation du modèle vocal…"
+        }
         val session = ++voiceSessionId
         voiceJob = scope.launch {
             var audioRecord: AudioRecord? = null
@@ -468,7 +481,14 @@ fun FoxAngelScreen() {
                     else -> Triple("vosk-model-small-en-us-0.15", "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip", "English")
                 }
                 withContext(Dispatchers.Main) {
-                    if (session == voiceSessionId) message = t.downloading.format(modelInfo.third, 0)
+                    if (session == voiceSessionId && keepListening) {
+                        modelProgressText = when (speechLanguage) {
+                            "ar-TN" -> "تنزيل موديل ${modelInfo.third}…"
+                            "en-US" -> "Downloading ${modelInfo.third} model…"
+                            else -> "Téléchargement du modèle ${modelInfo.third}…"
+                        }
+                        message = t.downloading.format(modelInfo.third, 0)
+                    }
                 }
                 val modelBase = File(context.filesDir, "vosk-models")
                 val modelFolder = File(modelBase, modelInfo.first)
@@ -499,12 +519,36 @@ fun FoxAngelScreen() {
                                                 lastPercent = percent
                                                 withContext(Dispatchers.Main) {
                                                     if (session == voiceSessionId && keepListening) {
+                                                        modelProgressIndeterminate = false
+                                                        modelProgress = percent / 100f
+                                                        modelProgressText = t.downloading.format(modelInfo.third, percent)
                                                         message = t.downloading.format(modelInfo.third, percent)
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            withContext(Dispatchers.Main) {
+                                                if (session == voiceSessionId && keepListening) {
+                                                    modelProgressIndeterminate = true
+                                                    modelProgressText = when (speechLanguage) {
+                                                        "ar-TN" -> "جاري تنزيل موديل ${modelInfo.third}…"
+                                                        "en-US" -> "Downloading ${modelInfo.third} model…"
+                                                        else -> "Téléchargement du modèle ${modelInfo.third}…"
                                                     }
                                                 }
                                             }
                                         }
                                     }
+                                }
+                            }
+                        }
+                        withContext(Dispatchers.Main) {
+                            if (session == voiceSessionId && keepListening) {
+                                modelProgressIndeterminate = true
+                                modelProgressText = when (speechLanguage) {
+                                    "ar-TN" -> "جاري تجهيز ملفات اللغة…"
+                                    "en-US" -> "Preparing language files…"
+                                    else -> "Préparation des fichiers de langue…"
                                 }
                             }
                         }
@@ -539,10 +583,24 @@ fun FoxAngelScreen() {
                 }
 
                 withContext(Dispatchers.Main) {
-                    if (session == voiceSessionId && keepListening) message = t.modelReady.format(modelInfo.third)
+                    if (session == voiceSessionId && keepListening) {
+                        modelProgressIndeterminate = true
+                        modelProgressText = when (speechLanguage) {
+                            "ar-TN" -> "جاري تهيئة Vosk…"
+                            "en-US" -> "Initialising Vosk…"
+                            else -> "Initialisation de Vosk…"
+                        }
+                        message = t.modelReady.format(modelInfo.third)
+                    }
                 }
                 model = withContext(Dispatchers.IO) { Model(readyModel.absolutePath) }
                 recognizer = withContext(Dispatchers.IO) { Recognizer(model, 16000.0f) }
+                withContext(Dispatchers.Main) {
+                    if (session == voiceSessionId && keepListening) {
+                        modelProgress = 1f
+                        modelLoading = false
+                    }
+                }
 
                 val sampleRate = 16000
                 val minBuffer = AudioRecord.getMinBufferSize(
@@ -597,11 +655,14 @@ fun FoxAngelScreen() {
                         } else if (count < 0) error(t.micReadErr.format(count))
                     }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     if (session == voiceSessionId) {
                         keepListening = false
                         listening = false
+                        modelLoading = false
                         speechActive = false
                         voiceLevel = 0f
                         showMicNotification(false)
@@ -616,6 +677,7 @@ fun FoxAngelScreen() {
                 withContext(Dispatchers.Main) {
                     if (session == voiceSessionId) {
                         listening = false
+                        modelLoading = false
                         speechActive = false
                         voiceLevel = 0f
                         if (!keepListening) showMicNotification(false)
@@ -836,6 +898,50 @@ fun FoxAngelScreen() {
                     )
                 }
 
+                if (modelLoading) {
+                    Spacer(Modifier.height(10.dp))
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            modelProgressText,
+                            color = Color(0xFFCBD5E1),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (modelProgressIndeterminate) {
+                            LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = Blue,
+                                trackColor = Color.White.copy(alpha = 0.14f)
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                Text(
+                                    "${(modelProgress * 100).toInt().coerceIn(0, 100)}%",
+                                    color = Blue,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(modelProgress.coerceIn(0f, 1f))
+                                        .fillMaxHeight()
+                                        .background(Blue, RoundedCornerShape(50))
+                                )
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 Text(message, color = Color(0xFFCBD5E1), style = MaterialTheme.typography.bodySmall)
                 Text(t.hint,
