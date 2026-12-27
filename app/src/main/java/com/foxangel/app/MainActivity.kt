@@ -108,7 +108,7 @@ private val StringsFr = Strings(
     micClosed = "Microphone fermé — ANGEL arrêté", langChanged = "Langue vocale : Français",
     modelBroken = "Fichiers du modèle vocal incomplets",
     micInitFail = "Impossible d'initialiser le microphone", micBusy = "Microphone indisponible",
-    downloading = "Téléchargement du modèle %s… (première fois seulement)",
+    downloading = "Téléchargement du modèle %s… %d%% (première fois seulement)",
     micReadErr = "Erreur de lecture du microphone : %s"
 )
 
@@ -136,7 +136,7 @@ private val StringsEn = Strings(
     micClosed = "Microphone closed — ANGEL stopped", langChanged = "Voice language: English",
     modelBroken = "Voice model files are incomplete",
     micInitFail = "Could not initialise the microphone", micBusy = "Microphone unavailable",
-    downloading = "Downloading %s model… (first time only)",
+    downloading = "Downloading %s model… %d%% (first time only)",
     micReadErr = "Microphone read error: %s"
 )
 
@@ -164,7 +164,7 @@ private val StringsAr = Strings(
     micClosed = "الميكروفون مسكّر — ANGEL وقفت", langChanged = "لغة الصوت: العربية التونسية",
     modelBroken = "ملفات موديل الصوت ناقصة",
     micInitFail = "ما نجمتش نشغّل الميكروفون", micBusy = "الميكروفون مش متاح",
-    downloading = "تنزيل موديل %s… (أول مرة برك)",
+    downloading = "تنزيل موديل %s… %d%% (أول مرة برك)",
     micReadErr = "خطأ في قراءة الميكروفون: %s"
 )
 
@@ -467,18 +467,46 @@ fun FoxAngelScreen() {
                     "fr-FR" -> Triple("vosk-model-small-fr-0.22", "https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip", "Français")
                     else -> Triple("vosk-model-small-en-us-0.15", "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip", "English")
                 }
-                withContext(Dispatchers.Main) { if (session == voiceSessionId) message = t.downloading.format(modelInfo.third) }
+                withContext(Dispatchers.Main) {
+                    if (session == voiceSessionId) message = t.downloading.format(modelInfo.third, 0)
+                }
                 val modelBase = File(context.filesDir, "vosk-models")
                 val modelFolder = File(modelBase, modelInfo.first)
                 val readyModel = withContext(Dispatchers.IO) {
                     if (!File(modelFolder, "am").exists() || !File(modelFolder, "conf").exists()) {
                         modelBase.mkdirs()
                         val archive = File(modelBase, "${modelInfo.first}.zip.part")
-                        URL(modelInfo.second).openConnection().apply {
+                        val connection = URL(modelInfo.second).openConnection().apply {
                             connectTimeout = 20000
                             readTimeout = 60000
-                        }.getInputStream().use { input ->
-                            FileOutputStream(archive).use { output -> input.copyTo(output) }
+                        }
+                        val totalBytes = connection.contentLengthLong
+                        try {
+                            connection.getInputStream().use { input ->
+                                FileOutputStream(archive).use { output ->
+                                    val buffer = ByteArray(8192)
+                                    var downloadedBytes = 0L
+                                    var lastPercent = -1
+                                    while (true) {
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        output.write(buffer, 0, count)
+                                        downloadedBytes += count
+                                        if (totalBytes > 0L) {
+                                            val percent = ((downloadedBytes * 100L) / totalBytes)
+                                                .toInt().coerceIn(0, 100)
+                                            if (percent != lastPercent) {
+                                                lastPercent = percent
+                                                withContext(Dispatchers.Main) {
+                                                    if (session == voiceSessionId && keepListening) {
+                                                        message = t.downloading.format(modelInfo.third, percent)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         val staging = File(modelBase, "${modelInfo.first}-extract")
                         staging.deleteRecursively()
@@ -817,6 +845,9 @@ fun FoxAngelScreen() {
     }
     }
 
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalLayoutDirection provides layoutDir
+    ) {
     if (showAddDialog) {
         var name by remember(showAddDialog, editingDevice) { mutableStateOf(editingDevice?.name ?: "") }
         var ip by remember(showAddDialog, editingDevice) { mutableStateOf(editingDevice?.ip ?: "") }
@@ -869,5 +900,6 @@ fun FoxAngelScreen() {
                 }
             }
         )
+    }
     }
 }
